@@ -28,7 +28,7 @@ RUN . /opt/av/venv-fh/bin/activate && cd /opt/av/SoulX-FlashHead \
  && mkdir -p /opt/av/models \
  && wget -q -O /opt/av/models/GFPGANv1.4.pth https://github.com/TencentARC/GFPGAN/releases/download/v1.3.0/GFPGANv1.4.pth \
  && wget -q -O /opt/av/models/face_detection_yunet_2023mar.onnx https://github.com/opencv/opencv_zoo/raw/main/models/face_detection_yunet/face_detection_yunet_2023mar.onnx \
- && python -c "from gfpgan import GFPGANer; GFPGANer(model_path='/opt/av/models/GFPGANv1.4.pth', upscale=1, arch='clean', channel_multiplier=2, bg_upsampler=None); import flash_attn, xfuser, torch; print('env ok', torch.__version__)" \
+ && python -c "from gfpgan import GFPGANer; GFPGANer(model_path='/opt/av/models/GFPGANv1.4.pth', upscale=1, arch='clean', channel_multiplier=2, bg_upsampler=None); import flash_attn, torch; print('env ok', torch.__version__)" \
  && rm -rf /root/.cache
 
 # layer 3: model weights (Pro only)
