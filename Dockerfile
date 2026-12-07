@@ -2,6 +2,7 @@
 # AI avatar engine pod image: SoulX-FlashHead Pro + GFPGAN teeth pass, everything pre-installed in /opt/av.
 # Pods start with SSH (key from the PUBLIC_KEY env var, as RunPod passes it) and need no install step.
 FROM ubuntu:22.04
+LABEL org.opencontainers.image.source=https://github.com/careers-eng/avatar-engine-image
 ENV DEBIAN_FRONTEND=noninteractive AV_ROOT=/opt/av UV_PYTHON_INSTALL_DIR=/opt/av/python UV_HTTP_TIMEOUT=300 \
     UV_LINK_MODE=copy PATH=/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin
 RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg git curl wget ca-certificates openssh-server \

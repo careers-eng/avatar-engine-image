@@ -2,4 +2,4 @@
 
 GPU pod image for talking-presenter videos: SoulX-FlashHead Pro (Apache-2.0) + GFPGAN v1.4 face clean-up,
 pre-installed in `/opt/av`. Starts sshd with the key from `PUBLIC_KEY`. Built by GitHub Actions and pushed to
-`ghcr.io/careers-eng/avatar-engine:v1`.
+`ghcr.io/careers-eng/avatar-engine-image:v1`.
