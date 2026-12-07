@@ -21,7 +21,8 @@ RUN git clone -q https://github.com/Soul-AILab/SoulX-FlashHead.git /opt/av/SoulX
 RUN . /opt/av/venv-fh/bin/activate && cd /opt/av/SoulX-FlashHead \
  && grep -vE '^(nvidia-nccl-cu12|#|gradio)' requirements.txt | sed -E 's/^mediapipe==.*/mediapipe/' > /tmp/req.txt \
  && uv pip install -q -r /tmp/req.txt "xfuser==0.4.3" ninja packaging wheel setuptools gfpgan basicsr facexlib huggingface_hub \
- && uv pip install -q flash_attn==2.8.0.post2 --no-build-isolation \
+ && ABI=$(python -c "import torch; print('TRUE' if torch._C._GLIBCXX_USE_CXX11_ABI else 'FALSE')") \
+ && uv pip install -q "https://github.com/Dao-AILab/flash-attention/releases/download/v2.8.0.post2/flash_attn-2.8.0.post2+cu12torch2.7cxx11abi${ABI}-cp310-cp310-linux_x86_64.whl" \
  && sed -i 's/from torchvision.transforms.functional_tensor import rgb_to_grayscale/from torchvision.transforms.functional import rgb_to_grayscale/' \
         /opt/av/venv-fh/lib/python3.10/site-packages/basicsr/data/degradations.py \
  && mkdir -p /opt/av/models \
