@@ -1,8 +1,6 @@
 name: build-image
 on:
-  workflow_dispatch:
-  push:
-    branches: [main]
+  workflow_dispatch:          # only by hand: :v1 is the approved recipe for finished videos, never rebuild it by accident
 permissions:
   contents: read
   packages: write

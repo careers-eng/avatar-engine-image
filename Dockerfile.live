@@ -1,0 +1,57 @@
+# syntax=docker/dockerfile:1-labs
+# Live-talking version of the avatar image. Same packages and engine as :v1 plus the speed parts, in a smaller download:
+# Pro weights stored as bf16 (the engine converts them to bf16 right after loading, so the numbers are the same),
+# no Lite files, and several medium layers instead of one huge one, so they download side by side.
+FROM ghcr.io/careers-eng/avatar-engine-image@sha256:2f7af2abf5813ae8d3399efac647bf219247a1938f3fae2a1714b2060f735c15 AS src
+COPY sageattention-torch271-cp310-5090.tgz /tmp/sage.tgz
+RUN . /opt/av/venv-fh/bin/activate && cd /opt/av/SoulX-FlashHead \
+ && git fetch -q --depth 1 origin 8ca0f753181ec972eb6eff8455638f0878a74317 && git checkout -q -f FETCH_HEAD \
+ && uv pip install -q --exclude-newer 2026-12-20T12:00:00Z av aiohttp soxr \
+ && uv pip install -q --exclude-newer 2026-12-20T12:00:00Z "vllm==0.10.1.1" "torch==2.7.1" "torchvision==0.22.1" \
+        "torchaudio==2.7.1" "transformers==4.57.3" \
+ && tar -xzf /tmp/sage.tgz -C /opt/av/venv-fh/lib/python3.10/site-packages \
+ && python -c "import torch, av, aiohttp, soxr, transformers; assert torch.__version__ == '2.7.1+cu128', torch.__version__" \
+ && uv pip freeze > /opt/av/live-packages.txt && rm -rf /root/.cache
+RUN . /opt/av/venv-fh/bin/activate && cd /opt/av/SoulX-FlashHead/models/SoulX-FlashHead-1_3B/Model_Pro && python - <<'PY'
+import os, torch
+from safetensors import safe_open
+from safetensors.torch import save_file
+f = "diffusion_pytorch_model.safetensors"
+with safe_open(f, "pt") as s:
+    meta, want = s.metadata() or {"format": "pt"}, {k: s.get_tensor(k).to(torch.bfloat16).contiguous() for k in s.keys()}
+save_file(want, "half", metadata=meta)
+with safe_open(f, "pt") as a, safe_open("half", "pt") as b:
+    assert sorted(a.keys()) == sorted(b.keys())
+    for k in a.keys():
+        assert torch.equal(a.get_tensor(k).to(torch.bfloat16), b.get_tensor(k)), k
+os.replace("half", f)
+print("bf16 ok, %.2f GB" % (os.path.getsize(f) / 1e9))
+PY
+RUN du -sm /opt/av/venv-fh/lib/python3.10/site-packages/* /opt/av/SoulX-FlashHead/models/* /opt/av/python | sort -rn | head -25
+
+FROM ubuntu:22.04
+LABEL org.opencontainers.image.source=https://github.com/careers-eng/avatar-engine-image
+ENV DEBIAN_FRONTEND=noninteractive AV_ROOT=/opt/av UV_PYTHON_INSTALL_DIR=/opt/av/python UV_LINK_MODE=copy \
+    PATH=/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin
+RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg git curl ca-certificates openssh-server \
+        build-essential libgl1 libglib2.0-0 && rm -rf /var/lib/apt/lists/* \
+ && mkdir -p /run/sshd /root/.ssh && chmod 700 /root/.ssh \
+ && sed -i 's/#\?PermitRootLogin.*/PermitRootLogin prohibit-password/; s/#\?PasswordAuthentication.*/PasswordAuthentication no/' /etc/ssh/sshd_config
+COPY --parents --from=src /./opt/av/venv-fh/lib/python3.10/site-packages/torch /
+COPY --parents --from=src /./opt/av/venv-fh/lib/python3.10/site-packages/nvidia/cudnn* /
+COPY --parents --from=src /./opt/av/venv-fh/lib/python3.10/site-packages/nvidia/cublas* /./opt/av/venv-fh/lib/python3.10/site-packages/nvidia/cufft* /
+COPY --parents --from=src /./opt/av/SoulX-FlashHead/models/SoulX-FlashHead-1_3B/Model_Pro /
+COPY --from=src --exclude=venv-fh/lib/python3.10/site-packages/torch --exclude=venv-fh/lib/python3.10/site-packages/nvidia/cudnn* \
+     --exclude=venv-fh/lib/python3.10/site-packages/nvidia/cublas* --exclude=venv-fh/lib/python3.10/site-packages/nvidia/cufft* \
+     --exclude=SoulX-FlashHead/models /opt/av /opt/av
+COPY --from=src --exclude=SoulX-FlashHead-1_3B/Model_Pro /opt/av/SoulX-FlashHead/models /opt/av/SoulX-FlashHead/models
+# nothing may be missing compared with the source image
+RUN . /opt/av/venv-fh/bin/activate && cd /opt/av/SoulX-FlashHead \
+ && python -c "import torch, torchvision, gfpgan, flash_attn, av, aiohttp, soxr, transformers, cv2, importlib.util as u; assert u.find_spec('vllm') and u.find_spec('sageattention'); print('env ok', torch.__version__, torch.randn(64, 64).mm(torch.randn(64, 64)).shape)" \
+ && ls -la models/* && test $(stat -c %s models/SoulX-FlashHead-1_3B/Model_Pro/diffusion_pytorch_model.safetensors) -gt 2900000000 \
+ && test -s models/SoulX-FlashHead-1_3B/VAE_Wan/Wan2.1_VAE.pth && test -s models/wav2vec2-base-960h/model.safetensors \
+ && test -s /opt/av/models/GFPGANv1.4.pth && test -s /opt/av/models/face_detection_yunet_2023mar.onnx && test -s /opt/av/live-packages.txt
+COPY start.sh /start.sh
+RUN chmod +x /start.sh && find /opt/av -name __pycache__ -prune -o -name '*.py' -print | wc -l
+EXPOSE 22
+CMD ["/start.sh"]
